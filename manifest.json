@@ -1,0 +1,22 @@
+{
+  "name": "青岛 5 日慢游",
+  "short_name": "青岛慢游",
+  "description": "盛夏避暑 · 老城海岸 · 从栈桥到小麦岛 · 交互式行程地图",
+  "start_url": "/qingdao-trip/",
+  "display": "standalone",
+  "background_color": "#f0f4f8",
+  "theme_color": "#0ea5e9",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

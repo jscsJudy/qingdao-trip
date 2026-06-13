@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>青岛 5 日慢游 · 交互式行程地图</title>
+<!-- PWA -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="青岛慢游">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0ea5e9">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+:root {
+  --bg: #f0f4f8; --card: #ffffff; --text: #1d1d1f; --sub: #687684;
+  --blue: #0ea5e9; --red: #ef4444; --orange: #f59e0b; --green: #10b981; --purple: #8b5cf6;
+  --radius: 12px; --shadow: 0 1px 3px rgba(0,0,0,.06);
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; line-height: 1.5; }
+
+/* Map */
+#map-wrap { position: sticky; top: 0; z-index: 100; }
+#map { width: 100%; height: 35vh; min-height: 240px; }
+#map-fallback { display: none; text-align: center; padding: 40px 20px; background: linear-gradient(135deg, #0ea5e9 0%, #38bdf8 100%); color: #fff; }
+#map-fallback.show { display: block; }
+#map-fallback h2 { font-size: 22px; margin-bottom: 4px; }
+#map-fallback p { font-size: 14px; opacity: .85; }
+
+/* Tabs */
+.tabs { display: flex; gap: 6px; padding: 10px 16px; overflow-x: auto; background: rgba(255,255,255,.9); backdrop-filter: blur(16px); position: sticky; top: 35vh; z-index: 99; border-bottom: .5px solid rgba(0,0,0,.08); -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { flex-shrink: 0; padding: 7px 14px; border-radius: 100px; border: none; background: #e8eef4; color: var(--sub); font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.tab.active { background: var(--blue); color: #fff; }
+
+/* Content */
+.content { max-width: 680px; margin: 0 auto; padding: 12px 16px 40px; }
+.content > div { display: none; }
+.content > div.active { display: block; }
+
+/* Overview */
+.hero { text-align: center; padding: 24px 16px 16px; }
+.hero h1 { font-size: 26px; font-weight: 700; }
+.hero .sub { font-size: 16px; color: var(--sub); margin-top: 4px; }
+.info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 16px; }
+.info-card { background: var(--card); border-radius: var(--radius); padding: 14px; box-shadow: var(--shadow); }
+.info-card .lbl { font-size: 11px; font-weight: 600; color: var(--sub); text-transform: uppercase; margin-bottom: 4px; }
+.info-card .val { font-size: 14px; font-weight: 600; }
+
+/* Day */
+.day-head { padding: 8px 0 12px; }
+.day-head h2 { font-size: 20px; font-weight: 700; }
+.day-head .date { font-size: 14px; color: var(--sub); }
+.section-head { font-size: 12px; font-weight: 600; color: var(--sub); text-transform: uppercase; letter-spacing: .03em; padding: 8px 0; }
+.route { background: var(--card); border-radius: var(--radius); padding: 10px 14px; margin-bottom: 10px; box-shadow: var(--shadow); font-size: 13px; color: var(--sub); line-height: 1.6; }
+.route strong { color: var(--text); }
+
+/* Card */
+.tl-card { background: var(--card); border-radius: var(--radius); padding: 14px; margin-bottom: 10px; box-shadow: var(--shadow); }
+.tl-card .time { font-size: 11px; font-weight: 600; color: #95a5b6; }
+.tl-card .name { font-size: 16px; font-weight: 600; margin: 2px 0 4px; }
+.tl-card .desc { font-size: 13px; color: var(--sub); line-height: 1.5; }
+.tl-card .budget { display: inline-block; margin-top: 6px; padding: 2px 8px; background: #e8eef4; border-radius: 6px; font-size: 11px; color: var(--sub); }
+.tag { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 700; margin-right: 4px; }
+.tag.eat { background: rgba(239,68,68,.1); color: var(--red); }
+.tag.see { background: rgba(14,165,233,.1); color: var(--blue); }
+.tag.drink { background: rgba(139,92,246,.1); color: var(--purple); }
+
+/* Detail toggle */
+.detail { margin-top: 8px; padding-top: 8px; border-top: .5px solid rgba(0,0,0,.08); font-size: 12px; color: var(--sub); line-height: 1.6; display: none; }
+.detail.open { display: block; }
+.toggle-btn { font-size: 11px; color: var(--blue); cursor: pointer; margin-top: 6px; display: inline-block; }
+
+/* Pay */
+.pays { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+.pay { font-size: 10px; padding: 2px 6px; border-radius: 4px; font-weight: 600; }
+.pay.ok { background: rgba(16,185,129,.1); color: var(--green); }
+.pay.idk { background: rgba(245,158,11,.1); color: var(--orange); }
+
+/* Links */
+.links { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.btn { display: inline-flex; align-items: center; gap: 3px; padding: 7px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; text-decoration: none; border: none; cursor: pointer; }
+.btn.nav { background: var(--blue); color: #fff; }
+.btn.xhs { background: #ff2442; color: #fff; }
+.btn.dp { background: #ffa700; color: #fff; }
+
+/* Pay summary */
+.pay-box { background: var(--card); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 8px; box-shadow: var(--shadow); font-size: 13px; line-height: 1.6; }
+.pay-box h4 { font-size: 13px; font-weight: 700; margin-bottom: 2px; }
+.warn { color: var(--red); }
+.ok-text { color: var(--green); }
+
+/* Legend */
+.legend { display: flex; gap: 12px; flex-wrap: wrap; padding: 6px 0; font-size: 11px; color: var(--sub); }
+.ld { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+
+/* Map button */
+.map-btn { display: block; margin: 8px auto 16px; padding: 10px 24px; background: var(--blue); color: #fff; border: none; border-radius: 100px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.map-btn:active { filter: brightness(.9); }
+
+/* Leaflet overrides */
+.leaflet-popup-content-wrapper { border-radius: 10px !important; }
+.leaflet-control-zoom a { border-radius: 8px !important; }
+</style>
+</head>
+<body>
+
+<div id="map-wrap">
+  <div id="map"></div>
+  <div id="map-fallback">
+    <h2>🌊 青岛 5 日慢游</h2>
+    <p>点击下方「加载地图」查看交互式地图</p>
+  </div>
+</div>
+
+<div class="tabs" id="tabs"></div>
+<div class="content" id="content"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ═══ DATA ═══
+var HOTEL = { name: '五四广场周边（亚朵/全季/汉庭）', lat: 36.0680, lng: 120.3820 };
+
+var DAYS = [
+  { id: 'overview', label: '总览', color: '#0ea5e9' },
+  { id: 'd1', label: 'D1 老城', date: 'Day 1 — 抵达入住，栈桥漫步', title: 'D1: 老城初探', color: '#f59e0b',
+    locs: [
+      { name: '五四广场周边酒店', type: 'hotel', time: '14:00', desc: '地铁五四广场站旁，2/3号线交汇', budget: '¥300-600/晚', pay: { alipay: 1, wechat: 1, card: 1 }, l: [36.068,120.382] },
+      { name: '栈桥', type: 'spot', time: '16:00', desc: '青岛地标，百年长桥伸入海中，回澜阁远眺。下午光线最好', detail: '全长440米，建于清光绪年间。免费开放无需门票。傍晚涨潮时段最壮观。', l: [36.0617,120.3194] },
+      { name: '银鱼巷', type: 'spot', time: '17:30', desc: '百年里院改造的文创街区，复古红砖+潮流店铺', detail: '原名宁阳路，推荐青岛特色冰箱贴、手绘明信片', l: [36.065,120.317] },
+      { name: '一抹崂山绿', type: 'drink', time: '18:00', desc: '银鱼巷内特色茶饮店，崂山绿茶为底', budget: '¥25-40', l: [36.0652,120.3175] },
+      { name: '杏一豆腐', type: 'food', time: '19:00', desc: '手工豆腐甜品店，豆香浓郁口感绵密', budget: '¥18-30', l: [36.065,120.317] }
+    ]
+  },
+  { id: 'd2', label: 'D2 文化', date: 'Day 2 — 教堂、老街、地道美食', title: 'D2: 老城文化漫步', color: '#ef4444',
+    locs: [
+      { name: '天主教堂', type: 'spot', time: '09:30', desc: '圣弥厄尔教堂，青岛最大哥特式建筑，彩绘玻璃绝美', detail: '建于1934年，门票¥10。周末常有新人拍婚纱照。', l: [36.0665,120.3165] },
+      { name: '西陵峡三路→一路→李慰农公园', type: 'spot', time: '11:00', desc: '老市南安静街道，梧桐树荫红瓦老楼，全程步行约20分钟', l: [36.0535,120.3115] },
+      { name: '金麦园', type: 'food', time: '12:30', desc: '老字号面包店，菠萝包¥8、红豆包¥6，几代青岛人的记忆', budget: '¥10-30', l: [36.0645,120.3165] },
+      { name: '九龙锅贴', type: 'food', time: '18:00', desc: '皮薄馅大底脆，配甜沫完美一餐。饭点需排队', budget: '¥30-50', l: [36.0645,120.318] }
+    ]
+  },
+  { id: 'd3', label: 'D3 文艺', date: 'Day 3 — 信号山远眺，大学路漫游', title: 'D3: 山顶远眺·文艺街区', color: '#10b981',
+    locs: [
+      { name: '信号山公园', type: 'spot', time: '09:00', desc: '山顶旋转观景台360°俯瞰红瓦绿树碧海蓝天', detail: '北门（齐东路）入人少。门票¥5，观景楼¥10。9点第一批上山最佳。', l: [36.0675,120.3298] },
+      { name: '漫画街·大学路', type: 'spot', time: '11:00', desc: '青岛最文艺街角，红墙涂鸦+独立小店，鱼山路交叉口全网最火', l: [36.0652,120.3325] },
+      { name: '青岛美术馆', type: 'spot', time: '14:00', desc: '万字会旧址改建，红墙黄瓦中西合璧，周一闭馆', l: [36.066,120.3315] },
+      { name: '前海沿', type: 'food', time: '18:30', desc: '海肠捞饭+海胆饺子+大虾白菜，必点三件套', budget: '¥80-120/人', detail: '饭点排队严重，建议提前电话取号', l: [36.0675,120.3805] }
+    ]
+  },
+  { id: 'd4', label: 'D4 海岸', date: 'Day 4 — 小鱼山、鲁迅公园、琴屿路日落', title: 'D4: 海岸漫游', color: '#8b5cf6',
+    locs: [
+      { name: '小鱼山', type: 'spot', time: '09:30', desc: '比信号山更近海，览潮阁看第一海水浴场全景', detail: '门票¥10。与信号山不同——小鱼山看纯海景。', l: [36.062,120.337] },
+      { name: '鲁迅公园', type: 'spot', time: '11:30', desc: '沿海礁石公园，红色火山岩礁石+松林海浪，免费开放', l: [36.0595,120.3325] },
+      { name: '琴屿路', type: 'spot', time: '16:30', desc: '青岛版镰仓—海边S弯公路，落日金色海面出片率100%', detail: '日落前30分钟（约18:30-19:00）最佳。也是通往小青岛的必经路。', l: [36.0585,120.3355] },
+      { name: '冷爱军菜馆', type: 'food', time: '19:00', desc: '隐藏小馆，牛百叶脆嫩、白玉蚌鲜甜，本地人私藏', budget: '¥60-100/人', l: [36.0535,120.3105] }
+    ]
+  },
+  { id: 'd5', label: 'D5 东岸', date: 'Day 5 — 小麦岛、奥帆中心、五四广场灯光秀', title: 'D5: 东海岸·城市之光', color: '#0ea5e9',
+    locs: [
+      { name: '小麦岛', type: 'spot', time: '09:30', desc: '新晋网红海岛公园，草坪+灯塔+360°海景，上午人少', l: [36.0552,120.3975] },
+      { name: '奥帆中心', type: 'spot', time: '14:00', desc: '2008奥运帆船场地，可体验帆船出海约¥150/人', l: [36.0598,120.3935] },
+      { name: '情人坝', type: 'spot', time: '16:00', desc: '奥帆中心延伸入海的白色长堤，海风拂面', l: [36.0575,120.396] },
+      { name: '五四广场', type: 'spot', time: '19:00', desc: '「五月的风」雕塑+19:40灯光秀，沿海建筑联动亮灯', detail: '最佳观赏位：五四广场靠海一侧。', l: [36.0662,120.3835] },
+      { name: '万象城', type: 'spot', time: '20:00', desc: '青岛最大购物中心，L6老板恋上鱼，B1可买伴手礼', l: [36.0695,120.387] },
+      { name: '漳州二路美食', type: 'food', time: '20:30', desc: '魔局海鲜麻辣烫/小宫面包抹茶可颂/芋圆全家桶/姥家春饼', budget: '¥30-60/人', l: [36.0685,120.3935] },
+      { name: '团岛海鲜市场·啤酒屋', type: 'food', time: '备选', desc: '买活海鲜→啤酒屋加工→配扎啤，最地道吃法', budget: '¥80-150/人', detail: '第六天建议：上午团岛市场买海鲜，旁边啤酒屋加工（加工费¥20-30）。推荐蛤蜊、海蛎子、螃蟹。', l: [36.052,120.3025] }
+    ]
+  }
+];
+
+// ═══ RENDER STATIC CONTENT ═══
+function tag(t) {
+  if (t==='food') return '<span class="tag eat">餐</span>';
+  if (t==='drink') return '<span class="tag drink">饮</span>';
+  if (t==='spot') return '<span class="tag see">景</span>';
+  return '';
+}
+
+function payChips(p) {
+  if (!p) return '';
+  var h = '<div class="pays">';
+  var m = { alipay: '支付宝', wechat: '微信', card: '💳银行卡', cash: '💴现金' };
+  for (var k in m) {
+    if (p[k] !== undefined) {
+      h += '<span class="pay ' + (p[k]===1?'ok':'idk') + '">' + m[k] + '</span>';
+    }
+  }
+  return h + '</div>';
+}
+
+function renderDay(d) {
+  var main = [], alt = [];
+  d.locs.forEach(function(l) {
+    if (l.time === '备选' || l.time === '—') alt.push(l); else main.push(l);
+  });
+  var h = '<div class="day-head"><h2>' + d.title + '</h2><div class="date">' + d.date + '</div></div>';
+  if (main.length) {
+    h += '<div class="route"><strong>路线：</strong>' + main.map(function(l){return l.name;}).join(' → ') + '</div>';
+    h += '<div class="section-head">行程</div>';
+    main.forEach(function(l) { h += locCard(l); });
+  }
+  if (alt.length) {
+    h += '<div class="section-head">备选 / 延伸</div>';
+    alt.forEach(function(l) { h += locCard(l); });
+  }
+  return h;
+}
+
+function locCard(l) {
+  var h = '<div class="tl-card">';
+  h += '<div class="time">' + (l.time === '备选' ? '备选' : l.time) + '</div>';
+  h += '<div class="name">' + tag(l.type) + ' ' + l.name + '</div>';
+  h += '<div class="desc">' + l.desc + '</div>';
+  if (l.budget) h += '<div class="budget">' + l.budget + '</div>';
+  h += payChips(l.pay);
+  if (l.l && l.l.length === 2) {
+    var gmapQ = encodeURIComponent(l.name + ' 青岛');
+    h += '<div class="links"><button class="btn nav" onclick="openNav(\'' + l.name.replace(/'/g,"\\'") + '\',' + l.l[0] + ',' + l.l[1] + ')">📍 导航</button></div>';
+  }
+  if (l.detail) {
+    var uid = 'dt-' + l.name.replace(/[^a-zA-Z\u4e00-\u9fff]/g,'');
+    h += '<span class="toggle-btn" onclick="var e=document.getElementById(\'' + uid + '\');e.classList.toggle(\'open\');this.textContent=e.classList.contains(\'open\')?\'收起 ▲\':\'展开 ▼\'">展开 ▼</span>';
+    h += '<div class="detail" id="' + uid + '">' + l.detail.replace(/\n/g,'<br>') + '</div>';
+  }
+  h += '</div>';
+  return h;
+}
+
+// ═══ BUILD PAGE ═══
+var tabsEl = document.getElementById('tabs');
+var contentEl = document.getElementById('content');
+
+// Overview tab
+var overviewBtn = document.createElement('button');
+overviewBtn.className = 'tab active';
+overviewBtn.textContent = '总览';
+overviewBtn.onclick = function() { switchTab('overview'); };
+tabsEl.appendChild(overviewBtn);
+
+var overviewDiv = document.createElement('div');
+overviewDiv.id = 'tab-overview';
+overviewDiv.className = 'active';
+overviewDiv.innerHTML = '<div class="hero"><h1>🏖️ 青岛 5 日慢游</h1><div class="sub">盛夏避暑 · 老城海岸 · 从栈桥到小麦岛</div></div>' +
+  '<div class="info-grid">' +
+  '<div class="info-card"><div class="lbl">酒店</div><div class="val">五四广场周边<span style="font-weight:400;font-size:12px;color:var(--sub)"><br>亚朵/全季/汉庭</span></div></div>' +
+  '<div class="info-card"><div class="lbl">时间</div><div class="val">7月中旬<span style="font-weight:400;font-size:12px;color:var(--sub)"><br>5天5晚</span></div></div>' +
+  '<div class="info-card"><div class="lbl">交通</div><div class="val">地铁为主<span style="font-weight:400;font-size:12px;color:var(--sub)"><br>支付宝乘车码</span></div></div>' +
+  '<div class="info-card"><div class="lbl">预算</div><div class="val">¥3,000-5,000<span style="font-weight:400;font-size:12px;color:var(--sub)"><br>不含机酒/人</span></div></div>' +
+  '</div>' +
+  '<div class="section-head">行程概览</div>' +
+  DAYS.slice(1).map(function(d) {
+    return '<div class="tl-card" onclick="switchTab(\'' + d.id + '\')" style="cursor:pointer"><div class="name"><span class="ld" style="background:' + d.color + '"></span>' + d.label + ' · ' + d.title.split(':')[1] + '</div><div class="desc">' + d.date + '</div></div>';
+  }).join('') +
+  '<div class="section-head">支付提醒</div>' +
+  '<div class="pay-box"><h4>✅ 支付宝/微信</h4>全市覆盖，街边摊到万象城。</div>' +
+  '<div class="pay-box"><h4>⚠️ 现金</h4>备 <b>¥200</b>，老城区个别小摊只收现金。</div>' +
+  '<div class="pay-box"><h4>🚇 地铁</h4>支付宝搜「青岛地铁乘车码」扫码进站。</div>' +
+  '<div class="section-head">图例</div>' +
+  '<div class="legend"><span><span class="ld" style="background:var(--red)"></span>餐厅</span><span><span class="ld" style="background:var(--blue)"></span>景点</span><span><span class="ld" style="background:var(--purple)"></span>饮品</span></div>' +
+  '<button class="map-btn" onclick="initMap()">🗺️ 加载交互式地图</button>';
+contentEl.appendChild(overviewDiv);
+
+// Day tabs
+DAYS.slice(1).forEach(function(d) {
+  var btn = document.createElement('button');
+  btn.className = 'tab';
+  btn.textContent = d.label;
+  btn.onclick = function() { switchTab(d.id); };
+  tabsEl.appendChild(btn);
+
+  var div = document.createElement('div');
+  div.id = 'tab-' + d.id;
+  div.innerHTML = renderDay(d);
+  contentEl.appendChild(div);
+});
+
+function switchTab(id) {
+  tabsEl.querySelectorAll('.tab').forEach(function(t, i) {
+    t.classList.toggle('active', (id === 'overview' ? i === 0 : t.textContent === DAYS.find(function(d){return d.id===id;}).label));
+  });
+  contentEl.querySelectorAll('div').forEach(function(d) {
+    d.classList.toggle('active', d.id === 'tab-' + id);
+  });
+  if (window._map) showOnMap(id);
+}
+
+// ═══ MAP (lazy loaded) ═══
+window._mapLoaded = false;
+
+window.initMap = function() {
+  if (typeof L === 'undefined') {
+    document.getElementById('map-fallback').classList.add('show');
+    document.getElementById('map-fallback').innerHTML = '<h2>⚠️ 地图库加载失败</h2><p>请检查网络后<a href="javascript:location.reload()" style="color:#fff;text-decoration:underline">刷新重试</a></p>';
+    return;
+  }
+  
+  document.getElementById('map-fallback').classList.remove('show');
+  
+  var map = L.map('map', { center: [36.065, 120.36], zoom: 12, zoomControl: false });
+  L.control.zoom({ position: 'topright' }).addTo(map);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { maxZoom: 19 }).addTo(map);
+  
+  // Hotel marker
+  L.marker([HOTEL.lat, HOTEL.lng], {
+    icon: L.divIcon({ className: '', html: '<div style="width:28px;height:28px;border-radius:50%;background:#f59e0b;border:2.5px solid #fff;display:flex;align-items:center;justify-content:center;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.18)">🏨</div>', iconSize: [28,28], iconAnchor: [14,14] }),
+    zIndexOffset: 1000
+  }).addTo(map).bindPopup('<b>' + HOTEL.name + '</b>');
+  
+  var allMarkers = [];
+  var allPolylines = [];
+  
+  window.showOnMap = function(id) {
+    allMarkers.forEach(function(m) { map.removeLayer(m); });
+    allPolylines.forEach(function(p) { map.removeLayer(p); });
+    allMarkers = [];
+    allPolylines = [];
+    
+    if (id === 'overview') {
+      var pts = [];
+      DAYS.slice(1).forEach(function(d) {
+        d.locs.forEach(function(l) {
+          if (l.l) pts.push(l.l);
+        });
+      });
+      if (pts.length) map.fitBounds(pts, { padding: [30,30] });
+      
+      DAYS.slice(1).forEach(function(d) {
+        d.locs.filter(function(l) { return l.time !== '备选' && l.l; }).forEach(function(l) {
+          var m = L.circleMarker(l.l, { radius: 4, fillColor: d.color, color: '#fff', weight: 1.5, fillOpacity: .9 }).addTo(map).bindPopup('<b>' + l.name + '</b><br><span style="color:#687684">' + d.label + '</span>');
+          allMarkers.push(m);
+        });
+      });
+      return;
+    }
+    
+    var day = DAYS.find(function(d) { return d.id === id; });
+    if (!day) return;
+    var coords = [];
+    day.locs.forEach(function(l) {
+      if (!l.l) return;
+      var emoji = { food: '🍽️', spot: '📍', drink: '🍺', hotel: '🏨' };
+      var m = L.marker(l.l, {
+        icon: L.divIcon({ className: '', html: '<div style="width:28px;height:28px;border-radius:50%;background:' + day.color + ';border:2.5px solid #fff;display:flex;align-items:center;justify-content:center;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.18)">' + (emoji[l.type]||'📌') + '</div>', iconSize: [28,28], iconAnchor: [14,14] })
+      }).addTo(map);
+      var gmapQ = encodeURIComponent(l.name + ' 青岛');
+      m.bindPopup('<b>' + l.name + '</b>' + (l.time !== '备选' ? '<br><span style="color:#687684">' + l.time + '</span>' : '') + '<br>' + l.desc + (l.budget ? '<br><span style="color:#f59e0b">' + l.budget + '</span>' : '') + '<br><a href="#" onclick="event.preventDefault();openNav(\'' + l.name.replace(/'/g,"\\'") + '\',' + l.l[0] + ',' + l.l[1] + ')">📍 导航</a>');
+      allMarkers.push(m);
+      if (l.time !== '备选') coords.push(l.l);
+    });
+    if (coords.length > 1) {
+      var pl = L.polyline(coords, { color: day.color, weight: 2.5, opacity: .5, dashArray: '6,5' }).addTo(map);
+      allPolylines.push(pl);
+    }
+    if (coords.length) map.fitBounds(coords, { padding: [40,40], maxZoom: 14 });
+  };
+  
+  window._map = map;
+  window._mapLoaded = true;
+  
+  // Remove the map button
+  var btn = document.querySelector('.map-btn');
+  if (btn) btn.style.display = 'none';
+  
+  window.showOnMap('overview');
+};
+
+// ═══ NAVIGATION ═══
+var IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+var IN_WEBVIEW = /micromessenger|xhs|weibo|qq\//i.test(navigator.userAgent);
+
+window.openNav = function(name, lat, lng) {
+  var enc = encodeURIComponent(name);
+  var appleUrl = IN_WEBVIEW
+    ? 'https://maps.apple.com/?q=' + lat + ',' + lng + '&name=' + enc
+    : 'maps://maps.apple.com/?q=' + lat + ',' + lng + '&name=' + enc;
+  var googleUrl = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(name + ' 青岛');
+  var scheme = IS_IOS ? 'iosamap' : 'androidamap';
+  var amapApp = scheme + '://viewMap?sourceApplication=trip&poiname=' + enc + '&lat=' + lat + '&lon=' + lng + '&dev=0';
+  var amapWeb = 'https://uri.amap.com/marker?position=' + lng + ',' + lat + '&name=' + enc + '&src=trip&coordinate=wgs84&callnative=1';
+  
+  // Simple approach: try Apple Maps, fallback to web
+  var isIOS = IS_IOS;
+  if (isIOS && !IN_WEBVIEW) {
+    window.location.href = appleUrl;
+    setTimeout(function() { window.open(amapWeb); }, 500);
+  } else {
+    window.open(amapWeb);
+  }
+};
+
+// Auto-init map after a short delay (so content renders first)
+setTimeout(function() {
+  if (typeof L !== 'undefined') {
+    initMap();
+  } else {
+    document.getElementById('map-fallback').classList.add('show');
+  }
+}, 500);
+
+// Register Service Worker for offline support
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(function() {});
+}
+</script>
+</body>
+</html>
